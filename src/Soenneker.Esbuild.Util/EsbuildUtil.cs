@@ -42,7 +42,10 @@ public sealed class EsbuildUtil : IEsbuildUtil
                                           "Soenneker", "Esbuild"));
     }
 
-    public async ValueTask<string> EnsureInstalled(CancellationToken cancellationToken = default)
+    public async ValueTask<string> EnsureInstalled(CancellationToken cancellationToken = default) =>
+        (await ResolveInstallation(cancellationToken).NoSync()).Cli;
+
+    private async ValueTask<(string Cli, string Version)> ResolveInstallation(CancellationToken cancellationToken)
     {
         using (SemaphoreLease lease = await _installation.Acquire(cancellationToken).NoSync())
         {
@@ -100,7 +103,7 @@ public sealed class EsbuildUtil : IEsbuildUtil
                 await VerifyInstallation(module, version, directory, cancellationToken).NoSync();
             }
 
-            return Path.Combine(module, "bin", "esbuild");
+            return (Path.Combine(module, "bin", "esbuild"), version);
         }
     }
 
@@ -184,7 +187,7 @@ public sealed class EsbuildUtil : IEsbuildUtil
             .NoSync();
 
     public async ValueTask<string> GetVersion(CancellationToken cancellationToken = default) =>
-        (await Run(["--version"], cancellationToken: cancellationToken).NoSync()).StandardOutput.Trim();
+        (await ResolveInstallation(cancellationToken).NoSync()).Version;
 
     private async ValueTask<EsbuildSession> StartBuild(EsbuildBuildOptions options, List<string> arguments,
         bool keepInputOpen, CancellationToken cancellationToken)
