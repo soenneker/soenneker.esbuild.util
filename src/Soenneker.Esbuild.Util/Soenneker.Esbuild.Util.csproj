@@ -3,6 +3,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
     <PropertyGroup>
         <TargetFramework>net11.0</TargetFramework>
+        <Features>$(Features);runtime-async=on</Features>
         <Nullable>enable</Nullable>
         <Platforms>AnyCPU</Platforms>
         <NoWarn>$(NoWarn);1591</NoWarn>
@@ -44,9 +45,9 @@
     </ItemGroup>
 
     <ItemGroup>
-        <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2855" />
+        <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2856" />
         <PackageReference Include="Soenneker.Asyncs.Semaphores" Version="11.0.51" />
-        <PackageReference Include="Soenneker.Utils.HttpClientCache" Version="11.0.2207" />
-        <PackageReference Include="Soenneker.Node.Util" Version="11.0.480" />
+        <PackageReference Include="Soenneker.Utils.HttpClientCache" Version="11.0.2208" />
+        <PackageReference Include="Soenneker.Node.Util" Version="11.0.482" />
     </ItemGroup>
 </Project>
