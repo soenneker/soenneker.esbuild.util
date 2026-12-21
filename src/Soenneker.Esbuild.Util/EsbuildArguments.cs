@@ -16,9 +16,9 @@ internal static class EsbuildArguments
         var result = new List<string>();
         if (options.Bundle == true)
             result.Add("--bundle");
-        Add(result, "splitting", options.Splitting);
-        Add(result, "preserve-symlinks", options.PreserveSymlinks);
-        Add(result, "allow-overwrite", options.AllowOverwrite);
+        Add(result, options.Splitting, "--splitting", "--splitting=false");
+        Add(result, options.PreserveSymlinks, "--preserve-symlinks", "--preserve-symlinks=false");
+        Add(result, options.AllowOverwrite, "--allow-overwrite", "--allow-overwrite=false");
         Add(result, "metafile", options.Metafile);
         Add(result, "outfile", options.Outfile);
         Add(result, "outdir", options.Outdir);
@@ -69,18 +69,18 @@ internal static class EsbuildArguments
 
     private static void AddCommon(List<string> result, EsbuildCommonOptions options)
     {
-        Add(result, "minify", options.Minify);
-        Add(result, "minify-whitespace", options.MinifyWhitespace);
-        Add(result, "minify-identifiers", options.MinifyIdentifiers);
-        Add(result, "minify-syntax", options.MinifySyntax);
-        Add(result, "keep-names", options.KeepNames);
-        Add(result, "tree-shaking", options.TreeShaking, explicitValue: true);
-        Add(result, "ignore-annotations", options.IgnoreAnnotations);
-        Add(result, "sources-content", options.SourcesContent, explicitValue: true);
-        Add(result, "jsx-dev", options.JsxDev);
-        Add(result, "jsx-side-effects", options.JsxSideEffects);
-        Add(result, "mangle-quoted", options.MangleQuoted, explicitValue: true);
-        Add(result, "color", options.Color, explicitValue: true);
+        Add(result, options.Minify, "--minify", "--minify=false");
+        Add(result, options.MinifyWhitespace, "--minify-whitespace", "--minify-whitespace=false");
+        Add(result, options.MinifyIdentifiers, "--minify-identifiers", "--minify-identifiers=false");
+        Add(result, options.MinifySyntax, "--minify-syntax", "--minify-syntax=false");
+        Add(result, options.KeepNames, "--keep-names", "--keep-names=false");
+        Add(result, options.TreeShaking, "--tree-shaking=true", "--tree-shaking=false");
+        Add(result, options.IgnoreAnnotations, "--ignore-annotations", "--ignore-annotations=false");
+        Add(result, options.SourcesContent, "--sources-content=true", "--sources-content=false");
+        Add(result, options.JsxDev, "--jsx-dev", "--jsx-dev=false");
+        Add(result, options.JsxSideEffects, "--jsx-side-effects", "--jsx-side-effects=false");
+        Add(result, options.MangleQuoted, "--mangle-quoted=true", "--mangle-quoted=false");
+        Add(result, options.Color, "--color=true", "--color=false");
         Add(result, "format", options.Format);
         Add(result, "platform", options.Platform);
         Add(result, "charset", options.Charset);
@@ -114,10 +114,10 @@ internal static class EsbuildArguments
         Add(result, "mangle-cache", options.MangleCache);
     }
 
-    private static void Add(List<string> arguments, string flag, bool? value, bool explicitValue = false)
+    private static void Add(List<string> arguments, bool? value, string enabled, string disabled)
     {
         if (value.HasValue)
-            arguments.Add(value.Value ? (explicitValue ? $"--{flag}=true" : $"--{flag}") : $"--{flag}=false");
+            arguments.Add(value.Value ? enabled : disabled);
     }
 
     private static void Add(List<string> arguments, string flag, int? value)
@@ -132,7 +132,29 @@ internal static class EsbuildArguments
             return;
         if (!repeat)
         {
-            arguments.Add($"--{flag}={string.Join(',', values)}");
+            if (values.Length <= 1)
+            {
+                Add(arguments, flag, values.Length == 0 ? string.Empty : values[0] ?? string.Empty);
+                return;
+            }
+
+            int length = checked(flag.Length + 3 + values.Length - 1);
+            foreach (string value in values)
+                length = checked(length + (value?.Length ?? 0));
+
+            arguments.Add(string.Create(length, (flag, values), static (destination, state) =>
+            {
+                "--".CopyTo(destination);
+                state.flag.CopyTo(destination[2..]);
+                int offset = state.flag.Length + 2;
+                for (int i = 0; i < state.values.Length; i++)
+                {
+                    destination[offset++] = i == 0 ? '=' : ',';
+                    ReadOnlySpan<char> text = state.values[i];
+                    text.CopyTo(destination[offset..]);
+                    offset += text.Length;
+                }
+            }));
             return;
         }
 

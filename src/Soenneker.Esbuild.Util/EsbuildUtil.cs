@@ -4,7 +4,6 @@ using Soenneker.Extensions.Task;
 using Soenneker.Extensions.ValueTask;
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.IO;
 using System.Net.Http;
 using System.Text.Json.Nodes;
@@ -135,6 +134,19 @@ public sealed class EsbuildUtil : IEsbuildUtil
         }
     }
 
+    private static string[] PrependLauncher(string cli, IReadOnlyList<string> arguments)
+    {
+        var result = new string[checked(arguments.Count + 1)];
+        result[0] = cli;
+        if (arguments is ICollection<string> collection)
+            collection.CopyTo(result, 1);
+        else
+            for (int i = 1; i < result.Length; i++)
+                result[i] = arguments[i - 1];
+
+        return result;
+    }
+
     private async ValueTask<EsbuildSession> Launch(string cli, IReadOnlyList<string> arguments, string? directory,
         string? input, bool keepInputOpen, IReadOnlyDictionary<string, string>? environment,
         CancellationToken cancellationToken)
@@ -146,7 +158,7 @@ public sealed class EsbuildUtil : IEsbuildUtil
             if (file.ReadByte() == '#' && file.ReadByte() == '!')
             {
                 executable = _node!;
-                arguments = new[] { cli }.Concat(arguments).ToArray();
+                arguments = PrependLauncher(cli, arguments);
             }
         }
 
