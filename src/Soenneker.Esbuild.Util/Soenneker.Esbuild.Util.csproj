@@ -47,7 +47,7 @@
     <ItemGroup>
         <PackageReference Include="Soenneker.Utils.Json" Version="11.0.2878" />
         <PackageReference Include="Soenneker.Asyncs.Semaphores" Version="11.0.57" />
-        <PackageReference Include="Soenneker.Utils.HttpClientCache" Version="11.0.2228" />
-        <PackageReference Include="Soenneker.Node.Util" Version="11.0.501" />
+        <PackageReference Include="Soenneker.Utils.HttpClientCache" Version="11.0.2229" />
+        <PackageReference Include="Soenneker.Node.Util" Version="11.0.502" />
     </ItemGroup>
 </Project>
