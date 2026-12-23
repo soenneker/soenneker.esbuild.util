@@ -1,3 +1,8 @@
+using Soenneker.Utils.Path;
+using Soenneker.Utils.Directory.Abstract;
+using Soenneker.Utils.MemoryStream;
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.File.Abstract;
 using Soenneker.Esbuild.Util.Dtos;
 using Soenneker.Utils.Json;
 using System;
@@ -22,11 +27,15 @@ namespace Soenneker.Esbuild.Util.Tests;
 
 public sealed class EsbuildIntegrationTests
 {
+    private static readonly IDirectoryUtil _directories = new Soenneker.Utils.Directory.DirectoryUtil(new PathUtil(), NullLogger<Soenneker.Utils.Directory.DirectoryUtil>.Instance);
+
+    private static readonly IFileUtil _files = new Soenneker.Utils.File.FileUtil(NullLogger<Soenneker.Utils.File.FileUtil>.Instance, new MemoryStreamUtil());
+
     [Test]
     public async Task Cli_operations_with_real_esbuild()
     {
         string directory = Path.Combine(Path.GetTempPath(), "esbuild integration " + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
+        await _directories.Create(directory);
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
@@ -58,8 +67,8 @@ public sealed class EsbuildIntegrationTests
             }, ct);
             Check(define.StandardOutput.Contains("spaces & quotes") && define.StandardOutput.Contains("banner with spaces") &&
                 define.StandardOutput.Contains("footer with spaces"), "CLI quoting or banner/footer mapping failed.");
-            await File.WriteAllTextAsync(Path.Combine(directory, "dependency.ts"), "export const value = 42;", ct);
-            await File.WriteAllTextAsync(Path.Combine(directory, "entry file.ts"), "import {value} from './dependency'; console.log(value);", ct);
+            await _files.Write(Path.Combine(directory, "dependency.ts"), "export const value = 42;", cancellationToken: ct);
+            await _files.Write(Path.Combine(directory, "entry file.ts"), "import {value} from './dependency'; console.log(value);", cancellationToken: ct);
             var options = new EsbuildBuildOptions
             {
                 AbsWorkingDir = directory, EntryPoints = ["entry file.ts"], Bundle = true, Format = "esm",
@@ -68,8 +77,8 @@ public sealed class EsbuildIntegrationTests
             };
             await util.Build(options, ct);
             string output = Path.Combine(directory, "dist", "entry file.js");
-            Check(File.ReadAllText(output).Contains("42") && File.Exists(output + ".map"), "File build or external source map failed.");
-            using JsonDocument? metafile = JsonUtil.Deserialize<JsonDocument>(await File.ReadAllTextAsync(Path.Combine(directory, "meta.json"), ct));
+            Check(File.ReadAllText(output).Contains("42") && await _files.Exists(output + ".map"), "File build or external source map failed.");
+            using JsonDocument? metafile = JsonUtil.Deserialize<JsonDocument>(await _files.Read(Path.Combine(directory, "meta.json"), cancellationToken: ct));
             Check(metafile!.RootElement.GetProperty("inputs").EnumerateObject().Count() == 2, "Metafile missing dependencies.");
             EsbuildCommandResult analysis = await util.Analyze(options, new EsbuildAnalyzeOptions { Verbose = true, Color = false }, ct);
             Check(analysis.StandardError.Contains("entry file") && analysis.StandardError.Contains('%'), "Bundle analysis missing: " + analysis.StandardError);
@@ -77,7 +86,7 @@ public sealed class EsbuildIntegrationTests
             await using (IEsbuildSession watcher = await util.Watch(options, new EsbuildWatchOptions { Delay = 10 }, ct))
             {
                 await WaitUntil(() => watcher.StandardError.Contains("watching for changes"), ct);
-                await File.WriteAllTextAsync(Path.Combine(directory, "dependency.ts"), "export const value = 43;", ct);
+                await _files.Write(Path.Combine(directory, "dependency.ts"), "export const value = 43;", cancellationToken: ct);
                 await WaitUntil(() => File.ReadAllText(output).Contains("43"), ct);
                 await watcher.Stop();
                 Check(watcher.HasExited, "Watch did not stop.");
@@ -115,12 +124,12 @@ public sealed class EsbuildIntegrationTests
                 await watcher.WaitForExit(ct);
                 Check(watcher.HasExited, "Cancellation left a watcher running.");
             }
-            await File.WriteAllTextAsync(installations[0], "#!/usr/bin/env node\nthrow new Error('incomplete installation');", ct);
+            await _files.Write(installations[0], "#!/usr/bin/env node\nthrow new Error('incomplete installation');", cancellationToken: ct);
             var repaired = new EsbuildUtil(provider.GetRequiredService<INodeUtil>(), provider.GetRequiredService<IProcessUtil>(), cache,
                 new EsbuildInstallOptions { Directory = Path.Combine(directory, "runtime") });
             Check(await repaired.GetVersion(ct) == latest, "Installation recovery failed.");
         }
-        finally { Directory.Delete(directory, recursive: true); }
+        finally { await _directories.Delete(directory); }
     }
 
     private static async Task WaitUntil(Func<bool> condition, CancellationToken ct)

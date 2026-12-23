@@ -1,3 +1,4 @@
+using Soenneker.Utils.File.Registrars;
 using Soenneker.Esbuild.Util.Dtos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -13,7 +14,7 @@ public static class EsbuildUtilRegistrar
     /// <summary>Registers esbuild and Node utilities as singletons. Register EsbuildInstallOptions to customize installation.</summary>
     public static IServiceCollection AddEsbuildUtilAsSingleton(this IServiceCollection services)
     {
-        services.AddNodeUtilAsSingleton().AddHttpClientCacheAsSingleton();
+        services.AddFileUtilAsSingleton().AddNodeUtilAsSingleton().AddHttpClientCacheAsSingleton();
         services.TryAddSingleton<IEsbuildUtil, EsbuildUtil>();
         return services;
     }
@@ -21,7 +22,7 @@ public static class EsbuildUtilRegistrar
     /// <summary>Registers esbuild and Node utilities as scoped services. Register EsbuildInstallOptions to customize installation.</summary>
     public static IServiceCollection AddEsbuildUtilAsScoped(this IServiceCollection services)
     {
-        services.AddNodeUtilAsScoped().AddHttpClientCacheAsScoped();
+        services.AddFileUtilAsScoped().AddNodeUtilAsScoped().AddHttpClientCacheAsScoped();
         services.TryAddScoped<IEsbuildUtil, EsbuildUtil>();
         return services;
     }

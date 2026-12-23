@@ -1,3 +1,6 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Soenneker.Utils.MemoryStream;
+using Soenneker.Utils.File.Abstract;
 using Soenneker.Esbuild.Util.Dtos;
 using Soenneker.Utils.Json;
 using Soenneker.Extensions.Task;
@@ -28,11 +31,21 @@ public sealed class EsbuildUtil : IEsbuildUtil
     private string? _node;
     private readonly AsyncSemaphore _installation = new(1, 1);
 
+    private readonly IFileUtil _fileUtil;
+
     public EsbuildUtil(INodeUtil nodeUtil, IProcessUtil processUtil, IHttpClientCache httpClientCache, EsbuildInstallOptions? options = null)
+        : this(new Soenneker.Utils.File.FileUtil(NullLogger<Soenneker.Utils.File.FileUtil>.Instance, new MemoryStreamUtil()),
+            nodeUtil, processUtil, httpClientCache, options)
+    {
+    }
+
+    public EsbuildUtil(IFileUtil fileUtil, INodeUtil nodeUtil, IProcessUtil processUtil, IHttpClientCache httpClientCache,
+        EsbuildInstallOptions? options = null)
     {
         _nodeUtil = nodeUtil;
         _processUtil = processUtil;
         _httpClientCache = httpClientCache;
+        _fileUtil = fileUtil;
         options ??= new EsbuildInstallOptions();
         _minimumNodeVersion = options.MinimumNodeVersion;
         _directory = Path.GetFullPath(options.Directory ??
@@ -61,15 +74,15 @@ public sealed class EsbuildUtil : IEsbuildUtil
             string directory = Path.Combine(_directory, version);
             _node = await _nodeUtil.EnsureInstalled(_minimumNodeVersion, cancellationToken: cancellationToken)
                                    .NoSync();
-            Directory.CreateDirectory(directory);
+            await _fileUtil.CreateDirectory(directory, cancellationToken: cancellationToken);
             // Coordinate installation across scopes and processes sharing the same cache.
             await using FileStream installationLock =
                 await AcquireLock(directory, cancellationToken).NoSync();
             string manifest = Path.Combine(directory, "package.json");
-            if (File.Exists(manifest))
+            if (await _fileUtil.Exists(manifest, cancellationToken))
             {
                 JsonNode? existing =
-                    JsonUtil.Deserialize(await File.ReadAllTextAsync(manifest, cancellationToken).NoSync(), EsbuildJsonContext.Default.JsonNode);
+                    JsonUtil.Deserialize(await _fileUtil.Read(manifest, cancellationToken: cancellationToken).NoSync(), EsbuildJsonContext.Default.JsonNode);
                 if (existing?["name"]?.GetValue<string>() != "soenneker-esbuild-runtime" ||
                     existing?["dependencies"]?["esbuild"]?.GetValue<string>() != version)
                     throw new InvalidOperationException(
@@ -82,11 +95,11 @@ public sealed class EsbuildUtil : IEsbuildUtil
                     ["name"] = "soenneker-esbuild-runtime", ["private"] = true,
                     ["dependencies"] = new JsonObject { ["esbuild"] = version }
                 };
-                await File.WriteAllTextAsync(manifest, JsonUtil.Serialize(package, EsbuildJsonContext.Default.JsonObject), cancellationToken).NoSync();
+                await _fileUtil.Write(manifest, JsonUtil.Serialize(package, EsbuildJsonContext.Default.JsonObject), cancellationToken: cancellationToken).NoSync();
             }
 
             string module = Path.Combine(directory, "node_modules", "esbuild");
-            if (!File.Exists(Path.Combine(module, "bin", "esbuild")))
+            if (!await _fileUtil.Exists(Path.Combine(module, "bin", "esbuild"), cancellationToken))
                 await _nodeUtil.NpmInstall(directory, skipIfUpToDate: false, cancellationToken: cancellationToken)
                                .NoSync();
             try
@@ -97,7 +110,7 @@ public sealed class EsbuildUtil : IEsbuildUtil
             {
                 // npm ci repairs incomplete or corrupt platform binaries in this dedicated runtime directory.
                 await _nodeUtil.NpmInstall(directory,
-                    cleanInstall: File.Exists(Path.Combine(directory, "package-lock.json")), skipIfUpToDate: false,
+                    cleanInstall: await _fileUtil.Exists(Path.Combine(directory, "package-lock.json"), cancellationToken), skipIfUpToDate: false,
                     cancellationToken: cancellationToken).NoSync();
                 await VerifyInstallation(module, version, directory, cancellationToken).NoSync();
             }
@@ -153,7 +166,7 @@ public sealed class EsbuildUtil : IEsbuildUtil
     {
         string executable = cli;
         // npm uses a Node CLI launcher on Windows and may replace it with the native binary on Unix.
-        using (FileStream file = File.OpenRead(cli))
+        using (FileStream file = _fileUtil.OpenRead(cli))
         {
             if (file.ReadByte() == '#' && file.ReadByte() == '!')
             {
